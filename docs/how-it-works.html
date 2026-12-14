@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Interview service guide</title>
+<meta name="claude:search" content="A technical guide to a stand-alone AI voice interview service and how another application integrates with it. It shows an architecture diagram, the interview status lifecycle, a sequence diagram of one spoken turn, and copy-ready integration code for HTTP, Python, Node and iframe embedding. Also covers the output JSON, signed webhooks, storage layout and production deployment.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering reference for the person wiring this into another app
+   IDEA a federation-style technical brief: finding band on top, then the system drawn as it runs
+   PICTURE the architecture, with the three places a host app touches it drawn in orange
+   COLOUR sky band, white panels, ink, orange for "your app does this"; night navy
+   TYPE Outfit for headings, Inter for text, JetBrains Mono for code
+   LAYOUT band with finding and figures, diagram full width beneath, then sections with text beside drawings */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e7eef7);--muted:light-dark(#4a5b72,#9fb0c6);--sky:light-dark(#4fb3e8,#123a5a);--skyink:light-dark(#0b1c30,#e7eef7);--panel:light-dark(#f3f8fc,#10223a);--line:light-dark(#d3e2ee,#244063);--hot:light-dark(#c2410c,#ff9a4d);--code:light-dark(#0f1c2d,#08111d);--codeink:#e6edf6}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;letter-spacing:-.02em;line-height:1.1}
+h1{font-size:clamp(32px,4.6vw,50px);margin:0 0 14px;text-wrap:balance;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);margin:0 0 12px;font-weight:700}
+h3{font-size:19px;margin:22px 0 8px;font-weight:600}
+p{margin:0 0 12px;max-width:72ch}
+a{color:inherit}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--sky);color:var(--skyink)}
+.lede{font-size:19px;max-width:62ch;margin-bottom:22px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px;max-width:980px}
+.fig1{border-top:2px solid currentColor;padding-top:8px}
+.fig1 b{display:block;font:700 clamp(26px,3vw,34px)/1.1 Outfit,sans-serif;white-space:nowrap}
+.fig1 span{font-size:14px}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none;font-size:14px;font-weight:600;padding:6px 10px;border-radius:6px;color:var(--muted)}
+nav.scroll a:hover{background:var(--panel);color:var(--ink)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+.scroll{overflow-x:auto}
+figure{margin:0}
+figcaption{color:var(--muted);font-size:14px;margin-top:8px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:clamp(12px,2vw,22px)}
+.diagram svg{display:block;width:100%;height:auto;color:var(--ink)}
+.diagram .scroll svg{min-width:760px}
+svg text{font:13px Inter,sans-serif;fill:currentColor;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+svg .t{font-weight:600;font-size:14px}
+svg .hot{fill:var(--hot);stroke:var(--hot)}
+svg text.hot{stroke:var(--panel)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px 22px;margin:18px 0 0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;padding-left:34px;position:relative;font-size:15px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 13px Outfit,sans-serif;border:1.5px solid currentColor}
+.steps li.you::before{background:var(--hot);border-color:var(--hot);color:#fff}
+.steps b{display:block}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(16px,3vw,40px);align-items:start}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+.life{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 14px}
+.st{padding:5px 11px;border-radius:999px;border:1.5px solid var(--line);font-weight:600;font-size:14px;white-space:nowrap;background:var(--bg)}
+.st.ok{border-color:#16a34a}.st.bad{border-color:#dc2626}.st.live{border-color:var(--hot)}
+.arr{color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;padding:8px 10px;border-bottom:1.5px solid var(--line)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td code,p code,li code{font:13.5px JetBrains Mono,ui-monospace,monospace;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.code{position:relative;margin:10px 0 18px}
+pre{margin:0;background:var(--code);color:var(--codeink);border-radius:8px;padding:16px 18px;font:13.5px/1.55 JetBrains Mono,ui-monospace,monospace;overflow-x:auto}
+.copy{position:absolute;top:8px;right:8px;font:600 13px Inter,sans-serif;padding:6px 12px;min-height:32px;border-radius:6px;border:1px solid #3b4f68;background:#1a2b40;color:#e6edf6;cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--hot)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tabs button{font:600 14px Inter,sans-serif;padding:9px 14px;min-height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.note{border-left:3px solid var(--hot);padding:4px 0 4px 14px;margin:14px 0;max-width:80ch}
+ul.plain{margin:0;padding-left:20px}
+ul.plain li{margin-bottom:6px}
+.sep{border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:block;position:relative;border:0;padding:3px 0 3px 5.2em}.stack td::before{content:attr(data-l);position:absolute;left:0;top:3px;color:var(--muted);font-weight:600;font-size:13px}.lede{font-size:17px}}
+@media(prefers-reduced-motion:no-preference){.flow{stroke-dasharray:6 5;animation:run 1.2s linear infinite}@keyframes run{to{stroke-dashoffset:-11}}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+  <div class="wrap">
+    <h1>How the AI Interview service works, and how to plug it in</h1>
+    <p class="lede">Your app makes one API call, sends the candidate the link it gets back, and receives one signed webhook with the scored report. The live voice call, proctoring, recording, scoring and storage all happen inside the service.</p>
+    <div class="figs">
+      <div class="fig1"><b>3</b><span>places your app touches it</span></div>
+      <div class="fig1"><b>0.7 s</b><span>from the candidate finishing to the interviewer's voice</span></div>
+      <div class="fig1"><b>~30 s</b><span>from the call ending to the report</span></div>
+      <div class="fig1"><b>9 files</b><span>per interview, in one GCS folder</span></div>
+    </div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#overview">Overview</a><a href="#lifecycle">Lifecycle</a><a href="#call">The live call</a><a href="#after">After the call</a><a href="#integrate">Integrate</a><a href="#output">Output</a><a href="#webhooks">Webhooks</a><a href="#api">API</a><a href="#storage">Storage</a><a href="#security">Security</a><a href="#deploy">Deploy</a>
+</nav>
+
+<section class="band" id="overview">
+  <div class="wrap">
+    <h2>Your app touches only the orange arrows</h2>
+    <figure class="diagram panel">
+      <div class="scroll">
+      <svg viewBox="0 0 1100 420" role="img" aria-label="The host app calls the service to create an interview and receives a webhook with results; the candidate's browser talks to the service; the service uses Sarvam for speech and language and stores every file in Google Cloud Storage.">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="hot"/></marker>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="20" y="48" width="220" height="62" rx="8"/>
+          <rect x="20" y="160" width="220" height="110" rx="8"/>
+          <rect x="20" y="320" width="220" height="62" rx="8"/>
+          <rect x="380" y="16" width="360" height="390" rx="12" stroke-width="2"/>
+          <rect x="860" y="48" width="220" height="170" rx="8"/>
+          <rect x="860" y="262" width="220" height="110" rx="8"/>
+        </g>
+        <g fill="none" stroke="currentColor" stroke-width="1" opacity=".55">
+          <rect x="400" y="58" width="320" height="40" rx="6"/><rect x="400" y="113" width="320" height="40" rx="6"/>
+          <rect x="400" y="168" width="320" height="40" rx="6"/><rect x="400" y="223" width="320" height="40" rx="6"/>
+          <rect x="400" y="278" width="320" height="40" rx="6"/><rect x="400" y="333" width="320" height="40" rx="6"/>
+        </g>
+        <text x="40" y="76" class="t">Your app (backend)</text><text x="40" y="96">holds the API key</text>
+        <text x="40" y="190" class="t">Candidate's browser</text><text x="40" y="212">the interview page</text><text x="40" y="232">camera · mic · speaker</text><text x="40" y="252">MediaPipe proctoring</text>
+        <text x="40" y="348" class="t">Your app (webhook)</text><text x="40" y="368">receives the results</text>
+        <text x="560" y="40" class="t" text-anchor="middle">AI Interview service</text>
+        <text x="416" y="83">Host API · /v1/interviews</text><text x="416" y="138">Candidate page · /i/&lt;token&gt;</text>
+        <text x="416" y="193">Live session · turn-taking</text><text x="416" y="248">Recording · proctoring rules</text>
+        <text x="416" y="303">Report pipeline · PDFs</text><text x="416" y="358">Signed file links · webhooks</text>
+        <text x="880" y="76" class="t">Sarvam</text><text x="880" y="102">speech to text · saaras:v4</text><text x="880" y="126">interviewer · sarvam-105b-</text><text x="880" y="146">conversations</text><text x="880" y="170">report · sarvam-105b</text><text x="880" y="194">voice · bulbul:v4</text>
+        <text x="880" y="290" class="t">Google Cloud Storage</text><text x="880" y="316">one folder per interview</text><text x="880" y="340">record, transcript, report,</text><text x="880" y="360">PDFs, recording</text>
+        <g stroke-width="2" fill="none">
+          <line x1="240" y1="70" x2="398" y2="70" class="hot" marker-end="url(#ah)"/>
+          <line x1="398" y1="90" x2="242" y2="90" class="hot" marker-end="url(#ah)"/>
+          <line x1="130" y1="112" x2="130" y2="157" class="hot" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+          <line x1="398" y1="352" x2="242" y2="352" class="hot" marker-end="url(#ah)"/>
+        </g>
+        <g stroke="currentColor" stroke-width="1.5" fill="none">
+          <line class="flow" x1="242" y1="188" x2="398" y2="188" marker-start="url(#a)" marker-end="url(#a)"/>
+          <line x1="242" y1="243" x2="398" y2="243" marker-end="url(#a)"/>
+          <line class="flow" x1="722" y1="188" x2="858" y2="160" marker-start="url(#a)" marker-end="url(#a)"/>
+          <line x1="722" y1="298" x2="858" y2="200" marker-end="url(#a)"/>
+          <line x1="722" y1="318" x2="858" y2="318" marker-end="url(#a)"/>
+        </g>
+        <text x="248" y="62" class="hot" style="font-size:12px">1 POST /v1/interviews</text><text x="292" y="108" class="hot">join_url</text>
+        <text x="140" y="140" class="hot">2 send the link</text>
+        <text x="250" y="180">3 voice, WebSocket</text><text x="250" y="236">recording pieces,</text><text x="250" y="262">proctoring signals</text>
+        <text x="768" y="150">4 live speech</text><text x="752" y="260">report calls</text><text x="744" y="338">5 every file</text>
+        <text x="250" y="345" class="hot">6 signed webhook</text>
+      </svg>
+      </div>
+      <figcaption>Six steps, three of them yours (orange). The candidate's browser never talks to Sarvam or GCS; the service does both.</figcaption>
+    </figure>
+    <ol class="steps">
+      <li class="you"><b>Create</b>Your backend posts the role, candidate, company and options with its API key and gets a <code>join_url</code>.</li>
+      <li class="you"><b>Send the link</b>Redirect the candidate, email it, or put it in an iframe. The link works for 72 hours.</li>
+      <li><b>The call</b>The page asks consent, checks camera and mic, then streams the voice both ways over one WebSocket.</li>
+      <li><b>Sarvam</b>Speech to text, the interviewer's replies and its voice during the call, then the report's model calls after it.</li>
+      <li><b>Storage</b>Transcript, report, PDFs, proctoring and the recording land in one GCS folder named after the candidate.</li>
+      <li class="you"><b>Results</b>A signed <code>interview.completed</code> webhook carries the whole output. You can also fetch it with GET.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band sep" id="lifecycle">
+  <div class="wrap two">
+    <div>
+      <h2>Every interview moves through one status line</h2>
+      <p>Your app can read the status any time with <code>GET /v1/interviews/{id}</code>, or follow it through webhooks. Each interview's record is saved in GCS, so statuses survive a restart.</p>
+    </div>
+    <div>
+      <div class="life"><span class="st">created</span><span class="arr">→</span><span class="st live">in_progress</span><span class="arr">→</span><span class="st">processing</span><span class="arr">→</span><span class="st ok">completed</span></div>
+      <table class="stack">
+        <thead><tr><th>Status</th><th>What it means</th><th>What can happen next</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Status"><code>created</code></td><td data-l="Means">Link made, nobody has joined</td><td data-l="Next">Candidate joins; you cancel; 72 h pass and it's <code>expired</code></td></tr>
+          <tr><td data-l="Status"><code>in_progress</code></td><td data-l="Means">The call is live</td><td data-l="Next">Ends normally, at the time limit, or by the candidate</td></tr>
+          <tr><td data-l="Status"><code>interrupted</code></td><td data-l="Means">The connection dropped</td><td data-l="Next">Rejoin within 120 s continues the same call; else it ends</td></tr>
+          <tr><td data-l="Status"><code>processing</code></td><td data-l="Means">Building the report and files</td><td data-l="Next">About 30 s, then <code>completed</code> or <code>failed</code></td></tr>
+          <tr><td data-l="Status"><code>completed</code></td><td data-l="Means">Output ready</td><td data-l="Next"><code>reprocess</code> rebuilds the report from the stored transcript</td></tr>
+          <tr><td data-l="Status"><code>failed</code></td><td data-l="Means">The report couldn't be built</td><td data-l="Next"><code>POST …/reprocess</code> retries</td></tr>
+          <tr><td data-l="Status"><code>cancelled</code>, <code>expired</code></td><td data-l="Means">Never started</td><td data-l="Next">Final</td></tr>
+        </tbody>
+      </table>
+      <p class="muted" style="color:var(--muted);font-size:14px;margin-top:10px">If speech services fail before the candidate says anything, the interview goes back to <code>created</code> so they can try again.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band sep" id="call">
+  <div class="wrap">
+    <h2>One spoken turn takes about 0.7 seconds</h2>
+    <p>The browser sends the mic as 16 kHz PCM in 100 ms frames. The service streams it to Sarvam's speech to text. When the answer ends, it streams the conversation to the interviewer model and speaks each sentence as soon as it's written. The measured times below are averages from a real run.</p>
+    <figure class="diagram panel">
+      <div class="scroll">
+      <svg viewBox="0 0 1000 500" role="img" aria-label="Sequence of one turn: browser audio to the service, to speech to text, a final transcript back, a check that the answer is complete, the conversation to the language model, sentences to text to speech, and voice back to the browser.">
+        <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="30" y="14" width="130" height="36" rx="6"/><rect x="270" y="14" width="150" height="36" rx="6"/>
+          <rect x="500" y="14" width="140" height="36" rx="6"/><rect x="680" y="14" width="140" height="36" rx="6"/><rect x="850" y="14" width="130" height="36" rx="6"/>
+        </g>
+        <g stroke="currentColor" stroke-width="1" stroke-dasharray="3 5" opacity=".5">
+          <line x1="95" y1="50" x2="95" y2="490"/><line x1="345" y1="50" x2="345" y2="490"/><line x1="570" y1="50" x2="570" y2="490"/><line x1="750" y1="50" x2="750" y2="490"/><line x1="915" y1="50" x2="915" y2="490"/>
+        </g>
+        <g text-anchor="middle" class="t"><text x="95" y="37" class="t">Browser</text><text x="345" y="37" class="t">Service</text><text x="570" y="37" class="t">Speech to text</text><text x="750" y="37" class="t">Interviewer LLM</text><text x="915" y="37" class="t">Voice (TTS)</text></g>
+        <g stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#b)">
+          <line x1="97" y1="88" x2="341" y2="88"/><line x1="347" y1="126" x2="566" y2="126"/><line x1="568" y1="164" x2="349" y2="164"/>
+          <line x1="347" y1="262" x2="746" y2="262"/><line x1="748" y1="300" x2="349" y2="300"/><line x1="347" y1="338" x2="911" y2="338"/>
+          <line x1="913" y1="376" x2="349" y2="376"/><line x1="343" y1="414" x2="99" y2="414"/><line x1="97" y1="452" x2="341" y2="452"/>
+        </g>
+        <rect x="270" y="186" width="300" height="52" rx="6" fill="none" class="hot" stroke-width="1.5"/>
+        <g text-anchor="middle">
+          <text x="220" y="80">mic frames, 100 ms each</text><text x="456" y="118">audio stream</text><text x="456" y="156">speech end + transcript (0.2 s)</text>
+          <text x="420" y="208" class="hot">answer finished? a ≥17 s utterance</text><text x="420" y="228" class="hot">may be cut: wait 1 s for more speech</text>
+          <text x="546" y="254">conversation + answer, streamed</text><text x="548" y="292">first words (0.17 s)</text>
+          <text x="630" y="330">each sentence as it is written</text><text x="630" y="368">voice, 16 kHz PCM (0.1 s)</text>
+          <text x="220" y="406">voice + text</text><text x="220" y="444">"playback ended"</text>
+        </g>
+        <text x="352" y="482">listening again; the candidate can now answer</text>
+      </svg>
+      </div>
+      <figcaption>The orange box is the turn-taking rule: Sarvam closes an utterance after about 18.4 s of continuous speech, so a long answer arrives in pieces and the service waits for the rest.</figcaption>
+    </figure>
+    <div class="two" style="margin-top:22px">
+      <div>
+        <h3>What else runs during the call</h3>
+        <ul class="plain">
+          <li><b>Time limit.</b> <code>max_minutes</code> (default 30). A minute before, the interviewer is told to wrap up.</li>
+          <li><b>Dropped connection.</b> The service holds the call for 120 s; the page reconnects and the interviewer welcomes the candidate back.</li>
+          <li><b>One window.</b> A second window on the same link is refused while the first is live.</li>
+          <li><b>Interruptions.</b> Off by default: the mic is muted while the interviewer speaks, so headphones aren't required. A candidate who ticks "I'm using headphones" can talk over the interviewer.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Proctoring and recording, in the browser</h3>
+        <ul class="plain">
+          <li><b>Consent first.</b> Each runs only if the candidate agrees on the page. <code>require_consent</code> makes both mandatory.</li>
+          <li><b>Proctoring signals.</b> Tab or window switches, fullscreen exits, copy and paste, camera off, mic muted, no face, several faces, looking away, and a phone, book or another person in view (MediaPipe, on the device). They are sent in batches; fixed rules turn them into flags for a person to review.</li>
+          <li><b>Recording.</b> MediaRecorder captures the camera with both voices mixed and uploads a numbered 5 s piece at a time. The service joins them with GCS compose into <code>recording.webm</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band sep" id="after">
+  <div class="wrap two">
+    <div>
+      <h2>After the call, six steps build the output</h2>
+      <p>They run in the background once the call ends and take about 30 s: one model call per answer, then two more. Scores are computed in code from the model's structured reviews, so the same reviews always give the same numbers.</p>
+      <div class="note">The report model checks each answer against the points a good answer would cover, and code verifies every quote it cites against the transcript.</div>
+    </div>
+    <ol class="steps" style="grid-template-columns:1fr;margin-top:0">
+      <li><b>Transcript</b>The heard turns, with seconds from the start, saved as JSON and text.</li>
+      <li><b>Review each answer</b>One <code>sarvam-105b</code> call per answer (four at a time): expected points, quotes, red flags, sub-scores.</li>
+      <li><b>Checks and scores in code</b>Word counts, numbers, filler, time to answer; caps for thin answers; six dimension scores, overall, readiness.</li>
+      <li><b>Job description coverage</b>One call maps each requirement to the answers that show it.</li>
+      <li><b>Summary and plan</b>One call writes the summary, strengths, improvements and a four-week plan from the computed scores.</li>
+      <li><b>Files and delivery</b>Proctoring summary and PDF, the joined recording, report PDF and <code>report.json</code>; then the webhook.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band sep" id="integrate">
+  <div class="wrap">
+    <h2>Integrate from any backend in three pieces</h2>
+    <p>Create the interview from your server, send the candidate to <code>join_url</code>, and handle the webhook. Pick your stack:</p>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="panes">
+<div class="pane" data-name="HTTP">
+<h3>Create an interview</h3>
+<div class="code"><pre>curl -X POST https://interview.example.com/v1/interviews \
+  -H "Authorization: Bearer $AI_INTERVIEW_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "role": "Python Backend Developer",
+    "level": "mid-level",
+    "candidate": {"ref": "user-42", "name": "Ravi Kumar"},
+    "company": "Acme Payments",
+    "job_description": "Django, Celery, PostgreSQL, Docker",
+    "resume_text": "…",
+    "webhook_url": "https://your-app.example.com/hooks/ai-interview",
+    "metadata": {"application_id": "app-7"}
+  }'</pre></div>
+<h3>The answer (201)</h3>
+<div class="code"><pre>{
+  "interview_id": "iv_b9f508d0f79cc208",
+  "join_url": "https://interview.example.com/i/iv_b9f508d0f79cc208.Sqj_XZX…",
+  "status": "created",
+  "expires_at": "2026-12-13T05:48:58+00:00",
+  "status_url": "https://interview.example.com/v1/interviews/iv_b9f508d0f79cc208",
+  "report_url": "https://interview.example.com/v1/interviews/iv_b9f508d0f79cc208/report"
+}</pre></div>
+</div>
+<div class="pane" data-name="Python / Django">
+<p><code>ai_interview/client.py</code> uses only the standard library, so you can install the package or copy that one file.</p>
+<div class="code"><pre>from django.conf import settings
+from django.http import HttpResponse
+from django.shortcuts import redirect
+from django.views.decorators.csrf import csrf_exempt
+from ai_interview.client import AiInterviewClient, verify_webhook
+
+client = AiInterviewClient(settings.AI_INTERVIEW_URL, settings.AI_INTERVIEW_API_KEY)
+
+
+def start_interview(request, application_id):
+    app = Application.objects.select_related("job", "candidate").get(pk=application_id)
+    launch = client.start_interview(
+        role=app.job.title, level="mid-level", company=app.job.company_name,
+        candidate={"ref": str(app.candidate_id), "name": app.candidate.first_name},
+        job_description=app.job.description, resume_text=app.resume_text,
+        webhook_url=request.build_absolute_uri("/hooks/ai-interview"),
+        metadata={"application_id": str(app.pk)},
+    )
+    app.interview_id = launch["interview_id"]
+    app.save(update_fields=["interview_id"])
+    return redirect(launch["join_url"])
+
+
+@csrf_exempt
+def ai_interview_hook(request):
+    try:
+        event = verify_webhook(request.body, request.headers["X-AI-Interview-Signature"],
+                               settings.AI_INTERVIEW_WEBHOOK_SECRET)
+    except (KeyError, ValueError):
+        return HttpResponse(status=400)
+    if event["event"] == "interview.completed":
+        # do the work outside the request: answer within 15 s or the service retries
+        save_interview_result.delay(event["metadata"]["application_id"], event["data"])
+    return HttpResponse(status=204)</pre></div>
+<p>No webhook? Poll instead: <code>client.wait_for_report(interview_id)</code> returns the output once the status is <code>completed</code>.</p>
+</div>
+<div class="pane" data-name="Node / Express">
+<div class="code"><pre>import crypto from "node:crypto";
+import express from "express";
+
+const app = express();
+const BASE = process.env.AI_INTERVIEW_URL;
+
+app.post("/interviews", express.json(), async (req, res) =&gt; {
+  const r = await fetch(`${BASE}/v1/interviews`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.AI_INTERVIEW_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      role: req.body.role, company: req.body.company,
+      candidate: { ref: req.body.userId, name: req.body.name },
+      webhook_url: "https://your-app.example.com/hooks/ai-interview",
+      metadata: { application_id: req.body.applicationId },
+    }),
+  });
+  if (!r.ok) return res.status(r.status).json(await r.json());
+  const launch = await r.json();
+  res.json({ interviewId: launch.interview_id, joinUrl: launch.join_url });
+});
+
+// the raw body: the signature covers the exact bytes
+app.post("/hooks/ai-interview", express.raw({ type: "application/json" }), (req, res) =&gt; {
+  const sig = Object.fromEntries((req.get("X-AI-Interview-Signature") || "").split(",").map((p) =&gt; p.split("=")));
+  const mac = crypto.createHmac("sha256", process.env.AI_INTERVIEW_WEBHOOK_SECRET)
+    .update(`${sig.t}.`).update(req.body).digest("hex");
+  const fresh = Math.abs(Date.now() / 1000 - Number(sig.t)) &lt; 300;
+  const same = sig.v1?.length === mac.length &amp;&amp; crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(sig.v1));
+  if (!fresh || !same) return res.sendStatus(400);
+  const event = JSON.parse(req.body);   // { event, interview_id, sent_at, metadata, data }
+  res.sendStatus(204);                   // answer fast; process event.data in a job
+});</pre></div>
+</div>
+<div class="pane" data-name="Embed the page">
+<p>Send the candidate to <code>join_url</code> in a new tab, or keep them inside your app with an iframe. The <code>allow</code> list is required: without it the browser blocks the camera and mic.</p>
+<div class="code"><pre>&lt;iframe src="{{ join_url }}"
+        allow="camera; microphone; autoplay; fullscreen"
+        allowfullscreen
+        style="width:100%; height:100vh; border:0"&gt;&lt;/iframe&gt;</pre></div>
+<p>Set <code>AI_INTERVIEW_FRAME_ANCESTORS</code> to your site's origin (for example <code>https://app.example.com</code>) so only your pages can frame it. Pass <code>return_url</code> to show a Back link when the interview is over.</p>
+</div>
+<div class="pane" data-name="Mount in aiohttp">
+<p>If your service is already an aiohttp app, mount the whole thing under a path instead of running it separately.</p>
+<div class="code"><pre>from aiohttp import web
+from ai_interview import config
+from ai_interview.server import make_app
+
+config.load_env()                       # AiInterview/.env, or AI_INTERVIEW_ENV_FILE
+app = web.Application()
+app.add_subapp("/interview", make_app())
+# AI_INTERVIEW_PUBLIC_URL=https://your-app.example.com/interview
+web.run_app(app, port=8080)</pre></div>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="band sep" id="output">
+  <div class="wrap two">
+    <div>
+      <h2>The output is one JSON document</h2>
+      <p>It is the <code>data</code> of the <code>interview.completed</code> webhook, the answer to <code>GET /v1/interviews/{id}/report</code>, and <code>report.json</code> in GCS. Version <code>ai-interview-output/1</code>; new fields may be added, none removed.</p>
+      <p>Everything you passed in <code>metadata</code> and <code>candidate.ref</code> comes back, so you can match results to your own records without storing the interview id.</p>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Field</th><th>What it holds</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Field"><code>candidate</code>, <code>company</code>, <code>mock</code>, <code>role</code>, <code>level</code>, <code>metadata</code></td><td data-l="Holds">What you sent, echoed</td></tr>
+          <tr><td data-l="Field"><code>started_at</code>, <code>ended_at</code>, <code>duration_s</code>, <code>end_reason</code></td><td data-l="Holds">When and how it ended: <code>complete</code>, <code>time limit</code>, <code>stopped</code>, <code>disconnected</code></td></tr>
+          <tr><td data-l="Field"><code>report.overall</code>, <code>readiness</code>, <code>confidence</code></td><td data-l="Holds">0–100 score, a band such as "Ready with polish", how much evidence it rests on</td></tr>
+          <tr><td data-l="Field"><code>report.dimensions</code></td><td data-l="Holds">Technical depth, problem solving, communication, evidence, relevance, role fit</td></tr>
+          <tr><td data-l="Field"><code>report.per_question[]</code></td><td data-l="Holds">Question, answer, score, verdict, expected points with quotes, red flags, a stronger answer</td></tr>
+          <tr><td data-l="Field"><code>report.jd_coverage[]</code></td><td data-l="Holds">Each requirement: <code>shown</code>, <code>partly</code> or <code>not_shown</code>, with evidence</td></tr>
+          <tr><td data-l="Field"><code>report.summary</code>, <code>strengths</code>, <code>improvements</code>, <code>improvement_plan</code></td><td data-l="Holds">Written feedback and a four-week plan</td></tr>
+          <tr><td data-l="Field"><code>proctoring</code></td><td data-l="Holds">Consent, signal counts, time away, flags (<code>null</code> when off)</td></tr>
+          <tr><td data-l="Field"><code>transcript[]</code></td><td data-l="Holds">Speaker, text, seconds from start</td></tr>
+          <tr><td data-l="Field"><code>recording</code></td><td data-l="Holds">Status (<code>ready</code>, <code>off</code>, <code>empty</code>, <code>failed</code>), size, type</td></tr>
+          <tr><td data-l="Field"><code>usage</code>, <code>latency</code></td><td data-l="Holds">Model calls and tokens, speech seconds; average response delays</td></tr>
+          <tr><td data-l="Field"><code>files</code></td><td data-l="Holds">For each file: <code>gs://</code> URI and a signed download <code>url</code> valid one hour</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band sep" id="webhooks">
+  <div class="wrap two">
+    <div>
+      <h2>Webhooks are signed and retried</h2>
+      <p>Each event is a POST to your <code>webhook_url</code> with the body <code>{event, interview_id, sent_at, metadata, data}</code>. Any 2xx answer is a delivery; otherwise the service tries again after 2, 10 and 30 seconds, waiting at most 15 s for each answer.</p>
+      <p>The signature header is <code>X-AI-Interview-Signature: t=&lt;unix time&gt;,v1=&lt;hex&gt;</code>, where <code>v1</code> is HMAC-SHA256 of <code>"&lt;t&gt;." + raw body</code> with <code>AI_INTERVIEW_WEBHOOK_SECRET</code>. Reject a mismatch, or a <code>t</code> more than five minutes old.</p>
+      <p>Delivery is at least once: make your handler idempotent on <code>interview_id</code> + <code>event</code>.</p>
+    </div>
+    <table class="stack">
+      <thead><tr><th>Event</th><th>When</th><th><code>data</code></th></tr></thead>
+      <tbody>
+        <tr><td data-l="Event"><code>interview.started</code></td><td data-l="When">The candidate joined</td><td data-l="data">Status view</td></tr>
+        <tr><td data-l="Event"><code>interview.ended</code></td><td data-l="When">The call ended; scoring starts</td><td data-l="data">Status view</td></tr>
+        <tr><td data-l="Event"><code>interview.completed</code></td><td data-l="When">Output ready</td><td data-l="data">The full output</td></tr>
+        <tr><td data-l="Event"><code>interview.failed</code></td><td data-l="When">The report couldn't be built</td><td data-l="data">Status view with <code>error</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="band sep" id="api">
+  <div class="wrap">
+    <h2>Every route the service serves</h2>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>Route</th><th>Who calls it</th><th>Does</th></tr></thead>
+      <tbody>
+        <tr><td data-l="Route"><code>POST /v1/interviews</code></td><td data-l="Caller">Your backend (Bearer key)</td><td data-l="Does">Create an interview; 201 with <code>join_url</code>, 422 with field errors</td></tr>
+        <tr><td data-l="Route"><code>GET /v1/interviews</code></td><td data-l="Caller">Your backend</td><td data-l="Does">Recent interviews, newest first, with scores (<code>?limit=</code>, up to 500)</td></tr>
+        <tr><td data-l="Route"><code>GET /v1/interviews/{id}</code></td><td data-l="Caller">Your backend</td><td data-l="Does">Status view</td></tr>
+        <tr><td data-l="Route"><code>GET /v1/interviews/{id}/report</code>, <code>/report.pdf</code></td><td data-l="Caller">Your backend</td><td data-l="Does">The output with fresh signed links; the PDF</td></tr>
+        <tr><td data-l="Route"><code>POST /v1/interviews/{id}/cancel</code>, <code>/reprocess</code></td><td data-l="Caller">Your backend</td><td data-l="Does">Cancel before it starts; rebuild the report</td></tr>
+        <tr><td data-l="Route"><code>GET /v1/files/{token}</code></td><td data-l="Caller">Anyone with the link</td><td data-l="Does">Download a file while its one-hour signature holds</td></tr>
+        <tr><td data-l="Route"><code>/i/{token}</code> and below</td><td data-l="Caller">The candidate's page</td><td data-l="Does">Page, info, consent, resume upload, WebSocket, recording pieces, proctoring, report</td></tr>
+        <tr><td data-l="Route"><code>GET /</code></td><td data-l="Caller">Your team</td><td data-l="Does">The console: create, follow, read reports (asks for the API key)</td></tr>
+        <tr><td data-l="Route"><code>GET /healthz</code></td><td data-l="Caller">Load balancer</td><td data-l="Does"><code>{"ok": true}</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p style="margin-top:12px">Errors are <code>{"error": {"code", "message"}}</code> with a stable <code>code</code>, for example <code>unauthorized</code>, <code>invalid</code>, <code>not_ready</code>, <code>consent_required</code>.</p>
+  </div>
+</section>
+
+<section class="band sep" id="storage">
+  <div class="wrap two">
+    <div>
+      <h2>One folder per interview, named after the candidate</h2>
+      <p><code>gs://&lt;bucket&gt;/ai-interview/interviews/ravi-kumar_acme-payments_2026-12-10_iv_b9f5…/</code>. A mock interview reads <code>ravi-kumar_mock_…</code>. A small object at <code>ai-interview/ids/&lt;id&gt;</code> maps the id to its folder, so links and API calls find it. To erase a candidate's data, delete the folder and the pointer.</p>
+    </div>
+    <table class="stack">
+      <thead><tr><th>File</th><th>Holds</th></tr></thead>
+      <tbody>
+        <tr><td data-l="File"><code>interview.json</code></td><td data-l="Holds">The record: request, status, consents, usage. The join secret only as a hash</td></tr>
+        <tr><td data-l="File"><code>resume.txt</code></td><td data-l="Holds">The resume text the interviewer saw</td></tr>
+        <tr><td data-l="File"><code>transcript.json</code>, <code>.txt</code></td><td data-l="Holds">The conversation</td></tr>
+        <tr><td data-l="File"><code>recording.webm</code></td><td data-l="Holds">Camera and both voices</td></tr>
+        <tr><td data-l="File"><code>proctoring.json</code>, <code>.pdf</code></td><td data-l="Holds">Raw signals, flags, a one-page summary</td></tr>
+        <tr><td data-l="File"><code>report.json</code>, <code>report.pdf</code></td><td data-l="Holds">The output and its PDF</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="band sep" id="security">
+  <div class="wrap">
+    <h2>Each party holds only the secret it needs</h2>
+    <div class="two">
+      <ul class="plain">
+        <li><b>API key</b> (<code>AI_INTERVIEW_API_KEY</code>): your backend and the console only. Never ship it to a browser a candidate uses.</li>
+        <li><b>Join link</b>: <code>iv_&lt;id&gt;.&lt;secret&gt;</code>. The service stores only a SHA-256 hash of the secret, so the link can't be read back from storage. It expires after 72 hours unused.</li>
+        <li><b>File links</b>: HMAC-signed with <code>AI_INTERVIEW_SIGNING_KEY</code>, valid one hour. Ask the API again for fresh ones.</li>
+      </ul>
+      <ul class="plain">
+        <li><b>Webhook secret</b>: <code>AI_INTERVIEW_WEBHOOK_SECRET</code>, shared with your webhook handler only.</li>
+        <li><b>Webhook targets</b>: only https URLs on public addresses are accepted, which stops the service being pointed at internal systems.</li>
+        <li><b>Personal data</b>: resume, voice, video and transcript stay in your bucket. Proctoring and recording run only with the candidate's consent, and the proctoring flags say they are for a person to review, not a verdict.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band sep" id="deploy">
+  <div class="wrap two">
+    <div>
+      <h2>Going beyond localhost needs four things</h2>
+      <p>On one machine it runs as it is. For real candidates:</p>
+      <ol class="plain">
+        <li><b>HTTPS and a public address.</b> Browsers allow the camera and mic only on HTTPS. Set <code>AI_INTERVIEW_PUBLIC_URL</code> to that address so join links use it.</li>
+        <li><b>A proxy that passes WebSockets.</b> Forward the <code>Upgrade</code> header on <code>/i/*/ws</code> and allow connections as long as the longest interview (up to 90 min).</li>
+        <li><b>One instance.</b> Live calls, per-interview locks and the record cache are in the process's memory. Run one process, or route every request for an interview to the same one. A restart keeps every record but ends calls in progress.</li>
+        <li><b>Credentials.</b> On GCP, a service account with object read and write on the bucket; keys in <code>.env</code> or a secret manager.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Limits to plan around</h3>
+      <table class="stack">
+        <thead><tr><th>What</th><th>Limit</th></tr></thead>
+        <tbody>
+          <tr><td data-l="What">Interview length</td><td data-l="Limit">3–90 min, default 30</td></tr>
+          <tr><td data-l="What">Questions</td><td data-l="Limit">1–10 main, plus follow-ups</td></tr>
+          <tr><td data-l="What">Join link</td><td data-l="Limit">72 h; rejoin within 120 s of a drop</td></tr>
+          <tr><td data-l="What">Resume upload</td><td data-l="Limit">5 MB; PDF, DOCX or TXT</td></tr>
+          <tr><td data-l="What">Recording</td><td data-l="Limit">8 MB a piece, 600 MB in all</td></tr>
+          <tr><td data-l="What">Interview list</td><td data-l="Limit">Reads every record; fine for hundreds, needs an index for thousands</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+  const panes = [...document.querySelectorAll(".pane")];
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = panes.map((p, i) => `<button role="tab" id="tab-${i}" aria-selected="${i === 0}">${p.dataset.name}</button>`).join("");
+  const show = (i) => {
+    panes.forEach((p, j) => { p.hidden = j !== i; });
+    tabs.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-selected", String(j === i)));
+  };
+  tabs.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(Number(b.id.slice(4))); });
+  show(0);
+  for (const box of document.querySelectorAll(".code")) {
+    const btn = document.createElement("button");
+    btn.className = "copy"; btn.type = "button"; btn.textContent = "Copy";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(box.querySelector("pre").textContent); btn.textContent = "Copied"; }
+      catch { btn.textContent = "Select and copy"; }
+      setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+    });
+    box.appendChild(btn);
+  }
+}
+</script>
+</body>
+</html>

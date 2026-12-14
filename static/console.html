@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>AI Interview · Console</title>
+<style>
+  :root { --bg: #f6f7f9; --panel: #fff; --ink: #1b1f24; --muted: #667085; --line: #e4e7ec; --accent: #0f766e;
+          --accent-ink: #fff; --soft: #f2f4f7; --warn: #b42318; --ok: #067647; --amber: #b54708; --blue: #175cd3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --panel: #171a21; --ink: #e6e8ec; --muted: #98a2b3; --line: #2a2f3a; --accent: #2dd4bf;
+            --accent-ink: #062b27; --soft: #20242d; --warn: #f97066; --ok: #47cd89; --amber: #fdb022; --blue: #84adff; }
+  }
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 24px 48px; display: grid; grid-template-columns: 400px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .wide { grid-column: 1 / -1; }
+  h2 { font-size: 13px; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; display: flex; align-items: center; gap: 8px; }
+  h2 .grow { flex: 1; }
+  h3 { font-size: 14px; margin: 18px 0 8px; }
+  [hidden] { display: none !important; }
+  button, .btn { font: inherit; font-weight: 600; border-radius: 6px; padding: 8px 14px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
+  button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.small, .btn.small { padding: 4px 10px; font-size: 12px; }
+  button.link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; }
+  button.danger { color: var(--warn); }
+  button:disabled { opacity: .45; cursor: default; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 13px; margin-bottom: 10px; }
+  label.field span.hint { font-weight: 400; color: var(--muted); font-size: 12px; }
+  input[type=text], input[type=number], input[type=password], input[type=url], select, textarea {
+    font: inherit; font-weight: 400; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; }
+  textarea { resize: vertical; min-height: 64px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
+  .check small { display: block; color: var(--muted); }
+  details.more { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
+  details.more summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  .error { color: var(--warn); white-space: pre-wrap; margin: 8px 0 0; }
+  .made { margin-top: 14px; padding: 12px; border-radius: 8px; background: var(--soft); }
+  .made code { display: block; word-break: break-all; font-size: 12px; margin: 6px 0 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  td .who { font-weight: 600; }
+  td .meta { color: var(--muted); font-size: 12px; }
+  td.actions { text-align: right; white-space: nowrap; }
+  td.actions > * { margin-left: 6px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--soft); white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .pill.created::before { background: var(--blue); }
+  .pill.in_progress::before, .pill.processing::before { background: var(--amber); animation: pulse 1s infinite; }
+  .pill.interrupted::before { background: var(--amber); }
+  .pill.completed::before { background: var(--ok); }
+  .pill.failed::before { background: var(--warn); }
+  .tag { display: inline-block; padding: 0 7px; border-radius: 4px; font-size: 11px; font-weight: 700; background: var(--soft); color: var(--muted); margin-left: 6px; text-transform: uppercase; letter-spacing: .04em; }
+  .score { font-weight: 700; font-size: 15px; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .empty { text-align: center; color: var(--muted); padding: 28px 0; }
+  .keybar { display: flex; gap: 8px; align-items: center; }
+  .keybar input { width: 260px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--warn); }
+  /* the report */
+  .big { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+  .big .num { font-size: 40px; font-weight: 700; line-height: 1; }
+  .big .num small { font-size: 15px; color: var(--muted); font-weight: 600; }
+  .bars { display: grid; grid-template-columns: 150px 1fr 40px; gap: 6px 10px; align-items: center; font-size: 13px; }
+  .bar { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }
+  ul.tight { margin: 0; padding-left: 18px; }
+  details.q { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  details.q summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
+  details.q summary .qs { margin-left: auto; font-weight: 700; }
+  .quote { border-left: 3px solid var(--line); padding: 4px 10px; color: var(--muted); margin: 8px 0; white-space: pre-wrap; }
+  .cov { font-size: 12px; font-weight: 600; }
+  .cov.shown, .cov.covered { color: var(--ok); } .cov.partly { color: var(--amber); } .cov.not_shown, .cov.missed { color: var(--warn); }
+  .flag { padding: 8px 12px; border-radius: 8px; background: #fef3f2; color: #b42318; border: 1px solid #fecdca; margin-bottom: 6px; }
+  @media (prefers-color-scheme: dark) { .flag { background: #2d1513; color: #fda29b; border-color: #55160c; } }
+  video, audio { width: 100%; max-height: 360px; border-radius: 8px; background: #000; }
+  .files { display: flex; flex-wrap: wrap; gap: 8px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; max-height: 420px; overflow-y: auto; }
+  .shots a { position: relative; display: block; border-radius: 6px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+  .shots img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .shots span { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; border-radius: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Interview</h1><span class="sub">Console</span>
+  <div class="right keybar">
+    <span id="key-dot" class="dot" title="API key"></span>
+    <input id="key" type="password" placeholder="API key (AI_INTERVIEW_API_KEY)" autocomplete="off" aria-label="API key">
+    <button id="key-save" class="small">Save</button>
+  </div>
+</header>
+
+<main>
+  <section id="new">
+    <h2>New interview</h2>
+    <form id="form" autocomplete="off">
+      <div class="grid2">
+        <label class="field">Candidate name<input id="f-name" type="text" maxlength="80" placeholder="Ravi Kumar"></label>
+        <label class="field">Candidate ID<input id="f-ref" type="text" maxlength="120" placeholder="your reference (optional)"></label>
+      </div>
+      <label class="field">Role *<input id="f-role" type="text" maxlength="120" required placeholder="Python Backend Developer"></label>
+      <div class="grid2">
+        <label class="field">Level
+          <select id="f-level"><option value="fresher">Fresher</option><option value="junior">Junior</option>
+            <option value="mid-level" selected>Mid-level</option><option value="senior">Senior</option></select></label>
+        <label class="field">Company<input id="f-company" type="text" maxlength="120" placeholder="Acme Payments"></label>
+      </div>
+      <label class="check"><input id="f-mock" type="checkbox"><span>Mock interview<small>Practice, not a hiring interview. Saved as "mock". Skips the welcome, network and phone steps.</small></span></label>
+      <label class="field">Job description<textarea id="f-jd" maxlength="8000" placeholder="Paste the JD: the interviewer asks about it and the report checks coverage."></textarea></label>
+      <label class="field">Resume <span class="hint">PDF, DOCX or TXT. Or leave it for the candidate to upload.</span><input id="f-resume" type="file" accept=".pdf,.docx,.txt"></label>
+
+      <details class="more">
+        <summary>More options</summary>
+        <div class="grid2">
+          <label class="field">Questions<input id="f-questions" type="number" min="1" max="10" value="4"></label>
+          <label class="field">Time limit (min)<input id="f-minutes" type="number" min="3" max="90" value="30"></label>
+        </div>
+        <label class="field">Focus <span class="hint">topics to dig into</span><input id="f-focus" type="text" maxlength="300" placeholder="Django, SQL, system design"></label>
+        <label class="field">Your own questions <span class="hint">one per line, asked in order</span><textarea id="f-custom"></textarea></label>
+        <label class="field">Candidate speaks
+          <select id="f-language"><option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="auto">Detect</option></select></label>
+        <label class="check"><input id="f-proctoring" type="checkbox" checked><span>Proctoring<small>Tab switches, faces, looking away, a phone in view (with consent).</small></span></label>
+        <label class="check"><input id="f-phone" type="checkbox" checked><span>Phone as a second camera<small>Recruiter interviews with proctoring: the candidate scans a QR code; the phone shows their laptop screen and hands.</small></span></label>
+        <label class="check"><input id="f-recording" type="checkbox" checked><span>Recording<small>Camera and both voices (with consent).</small></span></label>
+        <label class="check"><input id="f-require" type="checkbox"><span>Consent required<small>The interview can't start unless the candidate agrees to both.</small></span></label>
+        <label class="check"><input id="f-sees" type="checkbox"><span>Show the candidate their report<small>At the end, on the interview page.</small></span></label>
+        <div class="grid2">
+          <label class="field">Terms link <span class="hint">on the welcome step</span><input id="f-terms" type="url" maxlength="500" placeholder="https://..."></label>
+          <label class="field">Privacy policy link<input id="f-privacy" type="url" maxlength="500" placeholder="https://..."></label>
+        </div>
+        <label class="field">Webhook URL <span class="hint">optional: results are POSTed here</span><input id="f-webhook" type="url" maxlength="500" placeholder="https://..."></label>
+      </details>
+
+      <div class="row" style="margin-top:12px"><button id="create" class="primary" type="submit">Create interview</button><span id="create-status" class="muted"></span></div>
+      <p id="create-error" class="error" hidden></p>
+    </form>
+
+    <div id="made" class="made" hidden>
+      <strong>Interview ready</strong> <span id="made-who" class="muted"></span>
+      <code id="made-link"></code>
+      <div class="row">
+        <a id="made-open" class="btn primary small" target="_blank" rel="noopener">Open interview</a>
+        <button id="made-copy" class="small" type="button">Copy link</button>
+        <span id="made-expiry" class="muted"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="list">
+    <h2><span class="grow">Interviews</span><span id="list-status" class="muted" style="text-transform:none;letter-spacing:0;font-weight:400"></span><button id="refresh" class="small">Refresh</button></h2>
+    <table>
+      <thead><tr><th>Candidate</th><th>Role</th><th>Status</th><th>Score</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden>No interviews yet. Create one on the left.</div>
+    <p id="list-error" class="error" hidden></p>
+  </section>
+
+  <section id="report" class="wide" hidden>
+    <h2><span class="grow" id="r-title">Report</span><button id="r-close" class="small">Close</button></h2>
+    <div id="r-body"></div>
+  </section>
+</main>
+
+<script src="static/console.js"></script>
+</body>
+</html>

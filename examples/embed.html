@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<!-- Embedding the interview in a host page. The host's server calls POST /v1/interviews (never from the browser:
+     that would expose the API key) and renders the join_url it got back into the iframe below. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Interview</title>
+  <style>html, body { margin: 0; height: 100%; } iframe { width: 100%; height: 100%; border: 0; }</style>
+</head>
+<body>
+  <iframe src="{{ join_url }}" allow="camera; microphone; autoplay; fullscreen; display-capture" allowfullscreen></iframe>
+</body>
+</html>

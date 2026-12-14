@@ -1,0 +1,27 @@
+{
+  "version": "conversational-v3",
+  "dimensions": {
+    "technical_depth": "Accurate, specific content at the depth the role and seniority need. From every answer: correctness (where there is a right answer), depth, and how many of the question's expected points the answer covered.",
+    "problem_solving": "Breaks problems down, weighs trade-offs, explains the reasoning. From the per-answer reasoning and depth.",
+    "communication": "Clear, structured, concise. From per-answer clarity and structure, less points for heavy filler words and for many too-short or rambling answers.",
+    "evidence": "Concrete first-hand examples with measurable results. From per-answer evidence, less points when few answers mention numbers.",
+    "relevance": "Answers the question that was asked. Fully = 100, partly = 50, not = 0; an off-topic answer counts as 0.",
+    "role_fit": "Shows what the job description asks for, each requirement checked against the answers that show it: shown = 100, partly = 50, not shown = 0. Without a job description, the mean of technical depth and problem solving."
+  },
+  "weights": {"technical_depth": 0.25, "problem_solving": 0.15, "communication": 0.15, "evidence": 0.15, "relevance": 0.15, "role_fit": 0.15},
+  "readiness": [[85, "Strong"], [70, "Ready with polish"], [50, "Getting there"], [0, "Not ready yet"]],
+  "expected_points": {"core_weight": 2, "supporting_weight": 1, "covered": 1.0, "partly": 0.5, "missed": 0.0},
+  "answer_caps": {
+    "addressed": {"partly": 65, "not": 30},
+    "too_short_depth": 50,
+    "manipulation": 30,
+    "coverage_depth_floor": 40,
+    "red_flags": {
+      "factual_error": {"correctness": 50},
+      "contradiction": {"evidence": 50},
+      "unsupported_claim": {"evidence": 60}
+    }
+  },
+  "answer_score": {"coverage_weight": 0.4},
+  "plan": {"target": 70, "polish_target": 85, "max_focus_areas": 3, "weak_answer_below": 60}
+}

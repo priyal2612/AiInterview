@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Phone camera · AI Interview</title>
+<style>
+  :root { --bg: #0f1115; --panel: #171a21; --ink: #e6e8ec; --muted: #98a2b3; --line: #2a2f3a; --accent: #2dd4bf;
+          --accent-ink: #062b27; --warn: #f97066; --ok: #47cd89; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink);
+         display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { padding: 14px 18px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  header .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  header .dot.on { background: #f43f5e; animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  main { flex: 1; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+  [hidden] { display: none !important; }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  .error { color: var(--warn); }
+  ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+  button { font: inherit; font-weight: 600; border-radius: 8px; padding: 12px 18px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .view { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+  .view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .status { padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+  .status.ok { border-color: var(--ok); }
+  .status.bad { border-color: var(--warn); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .done { flex: 1; display: grid; place-items: center; text-align: center; gap: 8px; }
+</style>
+</head>
+<body>
+<header><span class="dot" id="dot"></span><span>Phone camera for your interview</span></header>
+<main>
+  <section id="intro">
+    <h1>Your second camera</h1>
+    <ol style="margin-top: 10px">
+      <li>Turn on the camera below and allow it when your phone asks.</li>
+      <li>Stand the phone to one side or behind you, so it shows your <b>laptop screen, keyboard and both hands</b>.</li>
+      <li>Keep this page open, and the phone plugged in if you can. It closes by itself when the interview ends.</li>
+    </ol>
+  </section>
+  <p id="insecure" class="error" hidden>This page needs a secure (https) link to use your phone's camera. Ask the
+    organisation that invited you for a new link.</p>
+  <div class="view" id="view" hidden><video id="cam" autoplay muted playsinline></video></div>
+  <div class="row">
+    <button id="on" class="primary">Turn on camera</button>
+    <button id="flip" hidden>Switch camera</button>
+  </div>
+  <p id="status" class="status" hidden></p>
+  <section id="done" class="done" hidden>
+    <div><h1>The interview is over</h1><p class="muted" style="margin-top: 6px">The camera is off. You can close this page.</p></div>
+  </section>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const path = location.pathname;
+const cut = path.lastIndexOf("/c/");
+const API = `${path.slice(0, cut)}/c/${encodeURIComponent(decodeURIComponent(path.slice(cut + 3).split("/")[0]))}`;
+const HELLO_MS = 3000;
+
+let stream = null, facing = "environment", every = 2, lastShot = 0, timer = 0, lock = null, over = false, sending = false;
+const canvas = document.createElement("canvas");
+
+const status = (text, cls = "") => { $("status").hidden = !text; $("status").textContent = text; $("status").className = "status " + cls; };
+const cameraOn = () => !!stream && stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled);
+
+async function post(name, body, type) {
+  const r = await fetch(`${API}/${name}`, { method: "POST", body, headers: { "Content-Type": type }, cache: "no-store" });
+  if (r.status === 404) throw Object.assign(new Error("This phone link isn't valid any more."), { fatal: true });
+  return r.ok ? r.json() : null;
+}
+
+async function turnOn() {
+  $("on").disabled = true;
+  try {
+    stream?.getTracks().forEach((t) => t.stop());
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    } catch (e) {
+      if (e.name === "NotAllowedError") throw e;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true }); // any camera at all
+    }
+  } catch (e) {
+    status("The camera is needed: " + e.message + ". Allow it in your browser's settings, then try again.", "bad");
+    $("on").disabled = false; return;
+  }
+  $("cam").srcObject = stream;
+  $("view").hidden = false; $("intro").hidden = true; $("on").hidden = true; $("flip").hidden = false;
+  $("dot").classList.add("on");
+  awake();
+  status("Connected. Check your laptop: it shows what this camera sees.", "ok");
+  tick();
+}
+
+async function awake() { // keeps the screen on, so the phone doesn't sleep mid-interview
+  try { lock = await navigator.wakeLock?.request("screen"); } catch (_) { /* not supported */ }
+}
+
+async function snapshot() {
+  const v = $("cam");
+  if (!v.videoWidth || sending) return;
+  sending = true;
+  try {
+    canvas.width = 640; canvas.height = Math.round(640 * v.videoHeight / v.videoWidth);
+    canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.6));
+    if (blob) await post("snapshot", blob, "image/jpeg");
+  } finally { sending = false; }
+}
+
+async function tick() {
+  clearTimeout(timer);
+  if (over) return;
+  try {
+    const on = cameraOn();
+    const d = await post("hello", JSON.stringify({ camera: on }), "application/json");
+    if (d?.end) return end();
+    if (d) every = d.snapshot_every_s || every;
+    if (on && Date.now() - lastShot >= every * 1000 - 200) { lastShot = Date.now(); await snapshot(); }
+    if (stream && !on) status("The camera stopped. Tap Switch camera to turn it back on.", "bad");
+    else if (d && d.status === "in_progress") status("The interview is running. Keep this page open.", "ok");
+  } catch (e) {
+    if (e.fatal) { status(e.message, "bad"); return; }
+    status("Reconnecting… check this phone's internet connection.", "bad");
+  }
+  timer = setTimeout(tick, Math.min(HELLO_MS, every * 1000));
+}
+
+function end() {
+  over = true; clearTimeout(timer);
+  stream?.getTracks().forEach((t) => t.stop()); stream = null;
+  lock?.release?.().catch(() => {});
+  $("dot").classList.remove("on");
+  ["view", "flip", "on", "status", "intro"].forEach((id) => ($(id).hidden = true));
+  $("done").hidden = false;
+  setTimeout(() => window.close(), 1500); // works when the page was opened as a new tab; otherwise the message stays
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || over) return;
+  if (stream) { awake(); if (!cameraOn()) turnOn(); } // phones stop the camera when the page is hidden
+  tick();
+});
+
+if (!navigator.mediaDevices?.getUserMedia) { $("insecure").hidden = false; $("on").hidden = true; }
+$("on").onclick = turnOn;
+$("flip").onclick = () => { facing = facing === "environment" ? "user" : "environment"; turnOn(); };
+tick(); // the laptop sees the phone as connected (camera off) as soon as this page opens
+</script>
+</body>
+</html>
